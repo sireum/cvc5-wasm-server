@@ -2,9 +2,13 @@
 //> using scala 2.13
 //> using jvm graalvm-community:25.0.2
 //> using javaOpt --enable-native-access=ALL-UNNAMED
-//> using dep org.graalvm.polyglot:polyglot:25.0.2
-//> using dep org.graalvm.wasm:wasm-language:25.0.2
-//> using dep org.graalvm.truffle:truffle-runtime:25.0.2
+//> using dep org.graalvm.polyglot:polyglot:25.0.3
+//> using dep org.graalvm.wasm:wasm-language:25.0.3
+//> using dep org.graalvm.truffle:truffle-runtime:25.0.3
+// Stay on the 25.0.x stream. scala-cli hints at 25.1.3, but that is the GraalVM
+// "Innovation" line: its Truffle fails against the 25.0.2 Graal compiler
+// (GraalWasm dies with "failed to start"), and there is no matching
+// graalvm-community:25.1.3 JVM in the coursier index to upgrade to.
 // Test cvc5_server via length-prefixed stdin/stdout protocol with per-query opts.
 //
 // Usage:
