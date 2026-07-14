@@ -52,6 +52,11 @@ jobs:
       - name: Test graal variant
         run: scala-cli run test_server.sc -- cvc5_server_graal.wasm
 
+      # cvc5_server_graal.wasm is the published artifact and is consumed by
+      # GraalWasm, so it must be exercised on GraalWasm, not only under wasmtime.
+      - name: Test graal variant on GraalWasm
+        run: scala-cli run test_server.sc -- cvc5_server_graal.wasm --graalvm
+
       - name: Upload WASM
         uses: svenstaro/upload-release-action@v2
         with:
