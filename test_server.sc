@@ -88,8 +88,15 @@ class WasmtimeServer(binary: String) extends Server {
   def inputStream: InputStream = proc.getInputStream
 
   def shutdown(): Unit = {
-    writeU32(proc.getOutputStream, 0)
-    proc.getOutputStream.flush()
+    // The process may already be dead (e.g. wasmtime refused to compile the module).
+    // Writing to its stdin then throws, which would mask the stderr drained below --
+    // and that stderr is the only diagnostic we get.
+    try {
+      writeU32(proc.getOutputStream, 0)
+      proc.getOutputStream.flush()
+    } catch {
+      case _: java.io.IOException => // fall through to report stderr
+    }
     proc.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
     val baos = new ByteArrayOutputStream()
     val buf = new Array[Byte](1024)

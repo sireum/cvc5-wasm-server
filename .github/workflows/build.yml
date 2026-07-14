@@ -3,8 +3,14 @@ name: Build
 on:
   push:
 
+# Toolchain versions are pinned, not floating: an unpinned 'latest' wasmtime
+# resolved to 36.0.9 on 2026-05-07 and broke the build. These are the versions
+# the 1.3.4 build was verified against.
 env:
   CVC5_V: '1.3.4'
+  EMSDK_V: '6.0.2'
+  BINARYEN_V: 'version_130'
+  WASMTIME_V: 'v46.0.1'
 
 jobs:
   build:
@@ -16,16 +22,13 @@ jobs:
       - name: Install Emscripten SDK
         uses: mymindstorm/setup-emsdk@v14
         with:
-          version: latest
+          version: ${{ env.EMSDK_V }}
 
       - name: Install Binaryen
         run: |
-          BINARYEN_URL=$(curl -s https://api.github.com/repos/WebAssembly/binaryen/releases/latest \
-            | grep -o '"browser_download_url": *"[^"]*x86_64-linux.tar.gz"' \
-            | head -1 | cut -d'"' -f4)
-          curl -LO "$BINARYEN_URL"
-          tar xzf binaryen-*-x86_64-linux.tar.gz
-          sudo cp binaryen-*/bin/* /usr/local/bin/
+          curl -LO "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_V}/binaryen-${BINARYEN_V}-x86_64-linux.tar.gz"
+          tar xzf "binaryen-${BINARYEN_V}-x86_64-linux.tar.gz"
+          sudo cp "binaryen-${BINARYEN_V}"/bin/* /usr/local/bin/
 
       - name: Install WABT
         run: |
@@ -37,6 +40,8 @@ jobs:
 
       - name: Install wasmtime
         uses: bytecodealliance/actions/wasmtime/setup@v1
+        with:
+          version: ${{ env.WASMTIME_V }}
 
       - name: Install Scala CLI
         uses: VirtusLab/scala-cli-setup@v1
