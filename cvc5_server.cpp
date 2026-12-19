@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
+#include <exception>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -62,6 +63,45 @@ static std::vector<std::pair<std::string, std::string>> parse_options(const std:
     return result;
 }
 
+static std::string evaluate(const std::vector<std::pair<std::string, std::string>> &opts, const std::string &query) {
+    std::ostringstream out;
+    bool first = true;
+    try {
+        // Fresh solver per query
+        cvc5::TermManager tm;
+        cvc5::Solver solver(tm);
+
+        // Apply options
+        for (const auto &opt : opts) {
+            solver.setOption(opt.first, opt.second);
+        }
+
+        cvc5::parser::SymbolManager sm(tm);
+        cvc5::parser::InputParser parser(&solver, &sm);
+        parser.setStringInput(
+            cvc5::modes::InputLanguage::SMT_LIB_2_6, query, "query");
+
+        // Parse and execute commands, collect output
+        while (!parser.done()) {
+            cvc5::parser::Command cmd = parser.nextCommand();
+            if (cmd.isNull()) break;
+            std::ostringstream cmdOut;
+            cmd.invoke(&solver, &sm, cmdOut);
+            std::string s = cmdOut.str();
+            if (!s.empty()) {
+                if (!first) out << '\n';
+                out << s;
+                first = false;
+            }
+        }
+    } catch (const std::exception &e) {
+        // Wrong options and texts that cannot be parsed. Without exception handling, they end the server.
+        if (!first) out << '\n';
+        out << "(error \"" << e.what() << "\")\n";
+    }
+    return out.str();
+}
+
 int main() {
     while (true) {
         // 1. Read options (zero-length means shutdown)
@@ -79,38 +119,8 @@ int main() {
         std::string query(len, '\0');
         if (fread(&query[0], 1, len, stdin) != len) break;
 
-        // Fresh solver per query
-        cvc5::TermManager tm;
-        cvc5::Solver solver(tm);
-
-        // Apply options
-        for (const auto &opt : opts) {
-            solver.setOption(opt.first, opt.second);
-        }
-
-        cvc5::parser::SymbolManager sm(tm);
-        cvc5::parser::InputParser parser(&solver, &sm);
-        parser.setStringInput(
-            cvc5::modes::InputLanguage::SMT_LIB_2_6, query, "query");
-
-        // Parse and execute commands, collect output
-        std::ostringstream out;
-        bool first = true;
-        while (!parser.done()) {
-            cvc5::parser::Command cmd = parser.nextCommand();
-            if (cmd.isNull()) break;
-            std::ostringstream cmdOut;
-            cmd.invoke(&solver, &sm, cmdOut);
-            std::string s = cmdOut.str();
-            if (!s.empty()) {
-                if (!first) out << '\n';
-                out << s;
-                first = false;
-            }
-        }
-
         // Write response
-        std::string result = out.str();
+        std::string result = evaluate(opts, query);
         write_u32((uint32_t)result.size());
         if (!result.empty()) {
             fwrite(result.data(), 1, result.size(), stdout);

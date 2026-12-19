@@ -1,0 +1,86 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a1088d6..1d42f7a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -281,13 +281,16 @@ check_min_compiler_version("Clang" 12)
+ add_check_c_cxx_flag("-O${OPTIMIZATION_LEVEL}")
+ add_check_c_cxx_flag("-Wall")
+ add_check_c_cxx_flag("-Wextra")
+-add_check_c_flag("-fexceptions")
++if(NOT EMSCRIPTEN)
++  add_check_c_flag("-fexceptions")
++endif()
+ if(EMSCRIPTEN)
+   # emcc compiles C++ with -fignore-exceptions by default, which discards
+   # every catch block. Enabling catching at link time alone (the wasm
+   # linker flags carry -fexceptions) is not enough: the flag must also be
+   # present at compile time, or exceptions unwind straight past main().
+-  add_check_cxx_flag("-fexceptions")
++  add_check_cxx_flag("-fwasm-exceptions")
++  add_check_cxx_flag("-sWASM_LEGACY_EXCEPTIONS=0")
+ endif()
+ add_check_cxx_flag("-Wsuggest-override")
+ add_check_cxx_flag("-Wnon-virtual-dtor")
+diff --git a/cmake/FindCaDiCaL.cmake b/cmake/FindCaDiCaL.cmake
+index ff591cb..48fc71c 100644
+--- a/cmake/FindCaDiCaL.cmake
++++ b/cmake/FindCaDiCaL.cmake
+@@ -119,7 +119,7 @@ if(NOT CaDiCaL_FOUND_SYSTEM)
+   # from inside the SAT search (e.g. FfTimeoutException) unwind back out
+   # through CaDiCaL frames; without this flag their destructors are skipped.
+   if(EMSCRIPTEN)
+-    string(APPEND CaDiCaL_CXXFLAGS " -fexceptions")
++    string(APPEND CaDiCaL_CXXFLAGS " -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0")
+   endif()
+ 
+   # On macOS, we have to set `-isysroot` to make sure that include headers are
+diff --git a/cmake/FindPoly.cmake b/cmake/FindPoly.cmake
+index df3dd77..db79b16 100644
+--- a/cmake/FindPoly.cmake
++++ b/cmake/FindPoly.cmake
+@@ -84,6 +84,17 @@ if(NOT Poly_FOUND_SYSTEM)
+     set(POLY_PATCH_KWD COMMAND)
+   endif()
+ 
++  # LibPoly 0.2.1 uses free() in three files without the header that declares it.
++  # https://github.com/SRI-CSL/libpoly/commit/5718075be544
++  set(POLY_PATCH_CMD ${POLY_PATCH_CMD}
++    ${POLY_PATCH_KWD}
++      sed -i.orig "1i #include <cstdlib>"
++        <SOURCE_DIR>/src/polyxx/polynomial.cpp
++        <SOURCE_DIR>/src/polyxx/upolynomial.cpp
++        <SOURCE_DIR>/src/polyxx/utils.cpp
++  )
++  set(POLY_PATCH_KWD COMMAND)
++
+   # On Windows, CMake's default install action places DLLs into the runtime
+   # path (/bin) after doing the build with 'ExternalProject_Add'
+   if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+@@ -190,7 +201,7 @@ if(NOT Poly_FOUND_SYSTEM)
+   # landing pads, so destructors in LibPoly frames an exception unwinds
+   # through would be skipped.
+   if(EMSCRIPTEN)
+-    string(APPEND _poly_cxx_flags " -fexceptions")
++    string(APPEND _poly_cxx_flags " -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0")
+   endif()
+   if(_poly_cxx_flags)
+     string(STRIP "${_poly_cxx_flags}" _poly_cxx_flags)
+diff --git a/src/rewriter/CMakeLists.txt b/src/rewriter/CMakeLists.txt
+index 661eaeb..a6f1a2e 100644
+--- a/src/rewriter/CMakeLists.txt
++++ b/src/rewriter/CMakeLists.txt
+@@ -47,6 +47,14 @@ libcvc5_add_sources(GENERATED
+   ${REWRITE_OUTPUT_FILES}
+ )
+ 
++# Each file is one huge function that runs once, and Wasmtime takes minutes to compile it otherwise.
++if(NOT WASM STREQUAL "OFF")
++  list(TRANSFORM REWRITE_OUTPUT_FILES PREPEND "${CMAKE_CURRENT_BINARY_DIR}/" OUTPUT_VARIABLE REWRITE_OUTPUT_PATHS)
++  set_source_files_properties(${REWRITE_OUTPUT_PATHS}
++    DIRECTORY ${PROJECT_SOURCE_DIR}/src
++    PROPERTIES COMPILE_OPTIONS "-Oz;-fignore-exceptions")
++endif()
++
+ list(APPEND REWRITE_OUTPUT_FILES
+   ${PROJECT_BINARY_DIR}/src/api/cpp/cvc5_proof_rule.cpp
+   ${PROJECT_BINARY_DIR}/include/cvc5/cvc5_proof_rule.h

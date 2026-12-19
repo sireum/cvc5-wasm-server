@@ -1,6 +1,6 @@
 # cvc5 WASM Server
 
-A WebAssembly build of cvc5 SMT solver with a binary stdin/stdout protocol for in-process use via GraalWasm or wasmtime.
+A WebAssembly build of cvc5 SMT solver with a binary stdin/stdout protocol for use in browsers, Node, wasmtime and other runtimes with WebAssembly exceptions.
 
 ## Protocol
 
@@ -18,33 +18,34 @@ Each query gets a fresh solver instance with the provided options applied.
 ## Prerequisites
 
 - [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html)
-- [Binaryen](https://github.com/WebAssembly/binaryen) (for `wasm-opt`, `wasm-merge`, `wat2wasm`)
+- [Binaryen](https://github.com/WebAssembly/binaryen) (for `wasm-as`, `wasm-opt`, `wasm-merge`)
 
 ## Build
 
 ```bash
-git submodule update --init --recursive
 ./build.sh
 ```
 
-Produces:
-- `cvc5_server_graal.wasm` — For GraalWasm (exception handling stripped)
-- `cvc5_server_wasmtime.wasm` — For wasmtime (exnref exceptions)
+Produces `cvc5_server_graal.wasm` (see [GraalWasm](#graalwasm)) and `cvc5_server.wasm`, with exceptions in the standard format (`exnref`). It answers wrong options and
+texts with `(error "…")`.
+
+`versions.env` pins the solver's commit and the tools, `patches/` has our changes to the solver, and
+`build.sh` stops when a version differs. Two builds give the same file.
+
+Deeply nested terms need call stack from the host. Wasmtime gives 512 KB unless told otherwise, as with
+`wasmtime run -W max-wasm-stack=8388608`. With that, and in V8, sums nested 5000 deep work.
 
 ## Test
 
 ```bash
-# With wasmtime
-scala-cli run test_server.sc -- cvc5_server_wasmtime.wasm
-
-# With wasmtime (graal variant, EH stripped)
-scala-cli run test_server.sc -- cvc5_server_graal.wasm
-
-# With GraalVM Polyglot (in-process)
-scala-cli run test_server.sc -- cvc5_server_graal.wasm --graalvm
+node test_server.mjs cvc5_server.wasm              # V8, the engine of Node and Chrome
+node test_server.mjs cvc5_server.wasm --wasmtime
+./test_graal.sh                                    # cvc5_server_graal.wasm in GraalWasm, with Java 25
 ```
 
-## Deployment
+## GraalWasm
 
-Copy `cvc5_server_graal.wasm` to `$SIREUM_HOME/lib/cvc5_server.wasm` for use with Sireum Logika's `cvc5.wasm` solver.
-# cvc5-wasm-server
+`cvc5_server_graal.wasm` is for GraalWasm, in which Sireum Logika runs cvc5. It has no exceptions: a wrong option or
+text ends the server, where `cvc5_server.wasm` answers with an error. Sireum downloads it as
+`cvc5-server-<version>.wasm` from [sireum/rolling](https://github.com/sireum/rolling/releases/tag/cvc5). The other
+file is `cvc5-server-<version>-exnref.wasm` there.

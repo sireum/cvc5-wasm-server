@@ -1,7 +1,7 @@
 7zip/
-*.wasm
 .bsp
-.scala-build
-debug_test.sc
-*.wasm
 cvc5
+debug_test.sc
+graalwasm
+.scala-build
+*.wasm

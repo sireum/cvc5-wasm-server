@@ -3,62 +3,71 @@ name: Build
 on:
   push:
 
-# Toolchain versions are pinned, not floating: an unpinned 'latest' wasmtime
-# resolved to 36.0.9 on 2026-05-07 and broke the build. These are the versions
-# the 1.3.4 build was verified against.
-env:
-  CVC5_V: '1.3.4'
-  EMSDK_V: '6.0.2'
-  BINARYEN_V: 'version_130'
-  WASMTIME_V: 'v46.0.1'
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Read versions
+        run: cat versions.env >> "$GITHUB_ENV"
 
       - name: Install Emscripten SDK
-        uses: mymindstorm/setup-emsdk@v14
+        uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021 # v14
         with:
           version: ${{ env.EMSDK_V }}
 
       - name: Install Binaryen
         run: |
-          curl -LO "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_V}/binaryen-${BINARYEN_V}-x86_64-linux.tar.gz"
+          curl -fLO "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_V}/binaryen-${BINARYEN_V}-x86_64-linux.tar.gz"
           tar xzf "binaryen-${BINARYEN_V}-x86_64-linux.tar.gz"
           sudo cp "binaryen-${BINARYEN_V}"/bin/* /usr/local/bin/
-
-      - name: Install WABT
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q wabt
 
       - name: Build
         run: ./build.sh
 
       - name: Install wasmtime
-        uses: bytecodealliance/actions/wasmtime/setup@v1
+        uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1
         with:
           version: ${{ env.WASMTIME_V }}
 
-      - name: Install Scala CLI
-        uses: VirtusLab/scala-cli-setup@v1
+      # Older versions do not read exnref exceptions.
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_V }}
 
-      - name: Test wasmtime variant
-        run: scala-cli run test_server.sc -- cvc5_server_wasmtime.wasm
+      - name: Test in V8
+        run: node test_server.mjs cvc5_server.wasm
 
-      - name: Test graal variant
-        run: scala-cli run test_server.sc -- cvc5_server_graal.wasm
+      - name: Test in wasmtime
+        run: node test_server.mjs cvc5_server.wasm --wasmtime
 
-      # cvc5_server_graal.wasm is the published artifact and is consumed by
-      # GraalWasm, so it must be exercised on GraalWasm, not only under wasmtime.
-      - name: Test graal variant on GraalWasm
-        run: scala-cli run test_server.sc -- cvc5_server_graal.wasm --graalvm
+      - name: Install Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Test in GraalWasm
+        run: ./test_graal.sh
 
       - name: Upload WASM
-        uses: svenstaro/upload-release-action@v2
+        if: github.ref == 'refs/heads/master'
+        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # v2
+        with:
+          repo_name: sireum/rolling
+          repo_token: ${{ secrets.RELEASE_TOKEN }}
+          file: cvc5_server.wasm
+          asset_name: cvc5-server-${{ env.CVC5_V }}-exnref.wasm
+          tag: cvc5
+          overwrite: true
+
+      # Sireum Logika downloads it under this name.
+      - name: Upload WASM for GraalWasm
+        if: github.ref == 'refs/heads/master'
+        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # v2
         with:
           repo_name: sireum/rolling
           repo_token: ${{ secrets.RELEASE_TOKEN }}
@@ -68,7 +77,8 @@ jobs:
           overwrite: true
 
       - name: Upload cvc5 License
-        uses: svenstaro/upload-release-action@v2
+        if: github.ref == 'refs/heads/master'
+        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # v2
         with:
           repo_name: sireum/rolling
           repo_token: ${{ secrets.RELEASE_TOKEN }}
@@ -78,7 +88,8 @@ jobs:
           overwrite: true
 
       - name: Upload Wrapper License
-        uses: svenstaro/upload-release-action@v2
+        if: github.ref == 'refs/heads/master'
+        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # v2
         with:
           repo_name: sireum/rolling
           repo_token: ${{ secrets.RELEASE_TOKEN }}
